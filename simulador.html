@@ -53,7 +53,14 @@ td{border-bottom:1px solid #e1e5ea;padding:4px}
 </head>
 <body>
 <script src="js/comun.js"></script>
-<script>menu('simulador.html');</script>
+<script>
+if(typeof menu==='function') menu('simulador.html');
+if(typeof INTERSECCIONES==='undefined') window.INTERSECCIONES=[];
+if(typeof porId==='undefined') window.porId=function(){return null;};
+if(typeof esc==='undefined') window.esc=function(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+if(typeof simulaciones==='undefined') window.simulaciones=function(){try{return JSON.parse(localStorage.getItem('sv_simulaciones')||'[]');}catch(e){return [];}};
+if(typeof guardar==='undefined') window.guardar=function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+</script>
 <div class="titulo">
   <h1>Simulador comparativo de semáforo inteligente</h1>
   <p>Demostración con tráfico simulado. Las cifras son de la simulación, no de una calle real.</p>
@@ -107,6 +114,7 @@ td{border-bottom:1px solid #e1e5ea;padding:4px}
       <tr><td>Vehículos atendidos</td><td id="sv">0</td></tr>
       <tr><td>En espera en calle A</td><td id="qA">-</td></tr>
       <tr><td>En espera en calle B</td><td id="qB">-</td></tr>
+      <tr><td>Decisión del semáforo</td><td id="dec">-</td></tr>
       <tr><td>Última emergencia: espera</td><td id="eE">-</td></tr>
       <tr><td>Peatones que cruzaron</td><td id="pC">0</td></tr>
       <tr><td>Espera promedio de peatones</td><td id="pW">-</td></tr>
@@ -131,10 +139,22 @@ td{border-bottom:1px solid #e1e5ea;padding:4px}
   </div>
 </section>
 <script>
+(function(){
 const ANCHO=520, MED=ANCHO/2, CALLE=64, PARE=MED-CALLE/2-24, PASO=0.05;
 const DETECTOR=90;
 const freno=60, velLateral=14, velPeaton=6, velLento=2.5;
 let verdeMin=8, verdeMax=45, rojoMax=90, verdeFijo=25, ambar=3, todoRojo=2;
+
+// ---- "Cerebro" del semáforo inteligente: cuánto pesa cada cosa ----
+// Cada calle recibe una "presión" que mezcla 4 cosas:
+const W_CARGA=1;     // carga: motos pesan poco, autos 1, combis/buses mucho
+const W_CANT=0.4;    // cantidad de vehículos (cuántos son, sin importar el tamaño)
+const W_CERCA=0.6;   // vehículos que ya están cerca de la línea (los que realmente pasarían ahora)
+const W_PEAT=0.25;   // peatones esperando para cruzar (los lentos cuentan doble)
+const W_TIEMPO=0.08; // presión extra por cada segundo que la otra calle lleva en rojo
+const MARGEN_INI=5, MARGEN_FIN=2.5; // qué tanto mayor debe ser la presión de la otra calle para cambiar
+const COSTO_CAMBIO=1; // cada segundo perdido en ámbar y todo-rojo cuesta esto
+
 const tipos={
   moto:{peso:.5,largo:10,ancho:6,vmax:50,acel:40,color:'#f39c12'},
   auto:{peso:1,largo:18,ancho:11,vmax:50,acel:22,color:'#2e86de'},
@@ -161,7 +181,7 @@ function punto(s,u,l){
 function nuevoSim(){
   return {t:0, via:[[],[],[],[]], espera:[[],[],[],[]], peat:[[],[],[],[]], cruzaron:0, esperaPeat:0,
     atendidos:0, sumaParado:0, ultEmerg:null, esperasEmerg:[],
-    sem:{fase:'V', verde:0, sig:1, tiempo:0, desde:[0,0], emActiva:0}};
+    sem:{fase:'V', verde:0, sig:1, tiempo:0, desde:[0,0], emActiva:0, motivo:'inicio'}};
 }
 function iniciar(){
   sim=nuevoSim();
@@ -189,6 +209,23 @@ function cargaCerca(g){
 }
 function cuenta(g){
   return [g,g+2].reduce((n,s)=>n+sim.via[s].filter(v=>!v.cruzo).length+sim.espera[s].length,0);
+}
+// Peatones esperando en las cebras de la calle g (ellos cruzan cuando g está en rojo). Los lentos cuentan doble.
+function pesoPeatones(g){
+  return [g,g+2].reduce((n,s)=>n+sim.peat[s].reduce((a,p)=>a+(p.cruzando?0:(p.lento?2:1)),0),0);
+}
+// Compara las dos calles y dice si conviene cambiar el verde.
+// pv  = presión de la calle que tiene verde (qué tanto "vale la pena" mantenerlo)
+// pr  = presión de la otra calle (qué tanto necesita el verde)
+// umbral = lo que pr debe superar para que valga la pena cambiar
+function evaluar(){
+  const c=sim.sem, g=c.verde, o=1-g;
+  const fatiga=Math.min(1, c.tiempo/Math.max(1,verdeMax));
+  const pv=(W_CARGA*carga(g)+W_CANT*cuenta(g)+W_CERCA*cargaCerca(g))*(1-0.5*fatiga);
+  const pr=W_CARGA*carga(o)+W_CANT*cuenta(o)+W_PEAT*pesoPeatones(g)+W_TIEMPO*c.desde[o];
+  const margen=MARGEN_INI-(MARGEN_INI-MARGEN_FIN)*fatiga;
+  const umbral=pv*margen+COSTO_CAMBIO*(ambar+todoRojo);
+  return {pv,pr,umbral};
 }
 function luz(s){
   const c=sim.sem;
@@ -231,7 +268,7 @@ function controlar(){
         if(!c.emActiva){ c.emActiva=1; anotar('🚨 Emergencia: verde se mantiene en calle '+'AB'[e]); }
         return;
       }
-      c.fase='A'; c.tiempo=0; c.sig=e;
+      c.fase='A'; c.tiempo=0; c.sig=e; c.motivo='emergencia';
       anotar('🚨 Emergencia en calle '+'AB'[e]+': se le da paso');
       return;
     }
@@ -246,7 +283,7 @@ function controlar(){
   if(c.fase==='T'){
     if(c.tiempo>=todoRojo){
       c.fase='V'; c.verde=c.sig; c.tiempo=0;
-      if(modo==='int') anotar(`Verde para calle ${'AB'[c.verde]} (carga A ${carga(0).toFixed(1)} y B ${carga(1).toFixed(1)})`);
+      if(modo==='int') anotar(`Verde para calle ${'AB'[c.verde]} (${c.motivo}; carga A ${carga(0).toFixed(1)} y B ${carga(1).toFixed(1)})`);
     }
     return;
   }
@@ -256,13 +293,21 @@ function controlar(){
     return;
   }
   if(c.tiempo<verdeMin) return;
-  const lc=carga(c.verde), lo=carga(o), cerca=cargaCerca(c.verde);
+  const lc=carga(c.verde), lo=carga(o);
   if(lo>0){
-    if(lc===0 || cerca===0 || c.tiempo>=verdeMax || c.desde[o]>=rojoMax){
-      c.fase='A'; c.tiempo=0; c.sig=o;
+    // El semáforo cambia por la primera razón que se cumpla:
+    let motivo=null;
+    if(lc===0) motivo='la calle con verde quedó vacía';
+    else if(c.tiempo>=verdeMax) motivo='llegó al verde máximo';
+    else if(c.desde[o]>=rojoMax) motivo='la otra calle esperó demasiado';
+    else {
+      // Mezcla de carga + cantidad + tiempo + peatones
+      const ev=evaluar();
+      if(ev.pr>ev.umbral) motivo='la otra calle tiene mucha más presión';
     }
+    if(motivo){ c.fase='A'; c.tiempo=0; c.sig=o; c.motivo=motivo; }
   } else if(c.verde===1 && lc===0){
-    c.fase='A'; c.tiempo=0; c.sig=0;
+    c.fase='A'; c.tiempo=0; c.sig=0; c.motivo='vuelve a la calle principal';
   }
 }
 function libreAdelante(v,lat){
@@ -350,6 +395,12 @@ function panel(){
   el('sv').textContent=sim.atendidos;
   el('qA').textContent=`${cuenta(0)} vehículos (carga ${carga(0).toFixed(1)})`;
   el('qB').textContent=`${cuenta(1)} vehículos (carga ${carga(1).toFixed(1)})`;
+  if(modo==='int' && c.fase==='V'){
+    const ev=evaluar();
+    el('dec').textContent=`Presión de la otra calle ${ev.pr.toFixed(1)}; cambia si pasa de ${ev.umbral.toFixed(1)}`;
+  } else {
+    el('dec').textContent = modo==='int' ? 'Cambiando de calle' : 'No aplica (tiempo fijo)';
+  }
   el('eE').textContent=sim.ultEmerg==null ? '-' : sim.ultEmerg.toFixed(1)+' s';
   const pe=sim.peat.flat();
   el('pC').textContent=sim.cruzaron;
@@ -540,6 +591,7 @@ function ciclo(ts){
   requestAnimationFrame(ciclo);
 }
 requestAnimationFrame(ciclo);
+})();
 </script>
 </body>
 </html>
