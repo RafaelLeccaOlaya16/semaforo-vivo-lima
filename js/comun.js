@@ -1,14 +1,14 @@
 // Datos y utilidades compartidas por todas las páginas de SemáforoVivo Lima.
 // Las cifras son de demostración (simuladas), no mediciones reales.
 const INTERSECCIONES=[
+  {id:'gamarra', nombre:'Av. Universitaria con Av. Angélica Gamarra', distrito:'Los Olivos',
+   lat:-11.9963, lng:-77.0623, // COORDENADAS APROXIMADAS: verificar en el mapa
+   flujo:{aa:15,am:9,ac:5,ba:8,bm:5,bc:3,pn:10,ps:2},
+   base:{espera:48.0,cola:33,peatones:16.0}},
   {id:'abancay', nombre:'Av. Abancay con Av. Nicolás de Piérola', distrito:'Cercado de Lima',
    lat:-12.0549, lng:-77.0292,
    flujo:{aa:14,am:8,ac:5,ba:9,bm:5,bc:3,pn:14,ps:3},
    base:{espera:52.4,cola:38,peatones:18.5}},
-  {id:'arequipa', nombre:'Av. Javier Prado con Av. Arequipa', distrito:'San Isidro / Lince',
-   lat:-12.0906, lng:-77.0345,
-   flujo:{aa:18,am:10,ac:4,ba:12,bm:6,bc:4,pn:8,ps:2},
-   base:{espera:61.8,cola:45,peatones:21.0}},
   {id:'universitaria', nombre:'Av. Universitaria con Av. Venezuela', distrito:'Lima / San Miguel',
    lat:-12.0590, lng:-77.0832,
    flujo:{aa:8,am:6,ac:3,ba:6,bm:4,bc:2,pn:10,ps:2},
@@ -29,7 +29,7 @@ function incidenciasEjemplo(){
   const h=Date.now();
   const l=[
     {id:1,inter:'abancay',tipo:'Vehículo detenido',desc:'Combi malograda en el carril derecho',resp:'Inspector J. Quispe',prio:'alta',estado:'abierta',creada:h-3600e3},
-    {id:2,inter:'arequipa',tipo:'Obra en la vía',desc:'Trabajos de Sedapal reducen un carril',resp:'Área de Obras',prio:'media',estado:'proceso',creada:h-86400e3},
+    {id:2,inter:'abancay',tipo:'Obra en la vía',desc:'Trabajos de Sedapal reducen un carril',resp:'Área de Obras',prio:'media',estado:'proceso',creada:h-86400e3},
     {id:3,inter:'universitaria',tipo:'Cruce peatonal inseguro',desc:'Cebra borrada frente a la universidad',resp:'Señalización',prio:'media',estado:'resuelta',creada:h-3*86400e3}
   ];
   guardar('sv_incidencias',l);
