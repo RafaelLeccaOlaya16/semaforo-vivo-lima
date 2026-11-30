@@ -13,3 +13,4 @@ Prototipo navegable de una plataforma municipal de movilidad. Funciona sin insta
 | `reportes.html` | Reporte de las simulaciones guardadas (imprimir/PDF o CSV). |
 
 Los datos se guardan en el navegador (`localStorage`). Las cifras son simuladas, no mediciones reales.
+ 
