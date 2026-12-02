@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingresar · SemáforoVivo Lima</title>
+<link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/login.css">
+</head>
+<body class="acceso">
+<section class="visual">
+  <canvas id="escena"></canvas>
+  <div class="texto">
+    <div class="marca-l"><span class="semaforito"><i class="r"></i><i class="y"></i><i class="g"></i></span>SemáforoVivo Lima</div>
+    <h1>La ciudad fluye cuando el semáforo <em>escucha</em>.</h1>
+    <p>Simula, monitorea y atiende incidencias de movilidad en un solo lugar.</p>
+    <div class="hud" id="hud"></div>
+  </div>
+</section>
+
+<section class="panel-acceso">
+  <form id="form" novalidate>
+    <h2>Bienvenido</h2>
+    <p class="nota" id="sub">Ingresa para consultar el estado de la movilidad.</p>
+    <div id="aviso" class="aviso" hidden></div>
+
+    <div class="pestanas">
+      <button type="button" data-modo="entrar" class="on">Ingresar</button>
+      <button type="button" data-modo="crear">Crear cuenta</button>
+    </div>
+
+    <label class="solo-crear">Nombre<input id="nombre" autocomplete="name" placeholder="Tu nombre"></label>
+    <label>Correo electrónico<input id="email" type="email" autocomplete="email" placeholder="tu@correo.com"><small class="error" id="eEmail"></small></label>
+    <label>Contraseña
+      <div class="clave"><input id="clave" type="password" autocomplete="current-password" placeholder="Una sola palabra"><button type="button" id="ver">Mostrar</button></div>
+    </label>
+    <ul class="reglas solo-crear" id="reglas">
+      <li data-r="largo">Mínimo 6 caracteres</li>
+      <li data-r="palabra">Una sola palabra (sin espacios)</li>
+    </ul>
+    <div class="fuerza solo-crear"><span id="barra"></span></div>
+
+    <fieldset class="solo-crear">
+      <legend>Tu rol</legend>
+      <div class="roles">
+        <label class="rol"><input type="radio" name="rol" value="inspector" checked><span><b>Inspector</b><small>Atiende y cierra incidencias</small></span></label>
+        <label class="rol"><input type="radio" name="rol" value="admin"><span><b>Administrador</b><small>Gestiona usuarios y la red</small></span></label>
+      </div>
+    </fieldset>
+
+    <button class="enviar" id="enviar">Ingresar</button>
+  </form>
+</section>
+
+<script src="js/comun.js"></script>
+<script src="js/escena.js"></script>
+<script>
+if(usuarioActual()) location.replace('index.html');
+const $=id=>document.getElementById(id);
+const cuerpo=document.body; let modo='entrar';
+function aviso(t,mal){ const a=$('aviso'); a.hidden=!t; a.textContent=t; a.classList.toggle('mal',!!mal); }
+function setModo(m){
+  modo=m; cuerpo.classList.toggle('entrar',m==='entrar');
+  document.querySelectorAll('.pestanas button').forEach(b=>b.classList.toggle('on',b.dataset.modo===m));
+  $('enviar').textContent=m==='entrar'?'Ingresar':'Crear cuenta y entrar';
+  $('sub').textContent=m==='entrar'?'Ingresa para consultar el estado de la movilidad.':'Crea tu cuenta con tu correo para empezar.';
+  $('clave').autocomplete=m==='entrar'?'current-password':'new-password';
+  aviso('');
+}
+cuerpo.classList.add('entrar');
+document.querySelectorAll('.pestanas button').forEach(b=>b.onclick=()=>setModo(b.dataset.modo));
+if(new URLSearchParams(location.search).get('salio')) aviso('Cerraste sesión correctamente.');
+
+$('ver').onclick=()=>{ const c=$('clave'), o=c.type==='password'; c.type=o?'text':'password'; $('ver').textContent=o?'Ocultar':'Mostrar'; };
+
+/* regla de contraseña: mínimo 6 caracteres y una sola palabra (sin espacios) */
+const reglasClave=v=>({largo:v.length>=6, palabra:v.length>0 && !/\s/.test(v)});
+$('clave').addEventListener('input',e=>{
+  const r=reglasClave(e.target.value);
+  document.querySelectorAll('#reglas li').forEach(li=>li.classList.toggle('ok',r[li.dataset.r]));
+  let s=(r.largo?1:0)+(r.palabra?1:0)+(e.target.value.length>=10?1:0)+(/[A-Z]/.test(e.target.value)&&/\d/.test(e.target.value)?1:0);
+  $('barra').style.width=(s*25)+'%'; $('barra').style.background=s<=1?'#c0392b':s==2?'#d68910':'#16804a';
+});
+$('email').addEventListener('input',()=>$('eEmail').textContent='');
+
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const email=$('email').value.trim().toLowerCase(), clave=$('clave').value, us=usuarios();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ $('eEmail').textContent='Ingresa un correo válido.'; return; }
+  if(modo==='crear'){
+    const nombre=$('nombre').value.trim();
+    if(nombre.length<2) return aviso('Escribe tu nombre.',true);
+    const r=reglasClave(clave);
+    if(!r.largo) return aviso('La contraseña debe tener mínimo 6 caracteres.',true);
+    if(!r.palabra) return aviso('La contraseña debe ser una sola palabra, sin espacios.',true);
+    if(us.some(x=>x.email===email)) return aviso('Ese correo ya está registrado.',true);
+    us.push({nombre,email,clave:btoa(unescape(encodeURIComponent(clave))),rol:document.querySelector('input[name=rol]:checked').value});
+    guardar('sv_usuarios',us); guardar('sv_sesion',email); location.href='index.html'; return;
+  }
+  const x=us.find(x=>x.email===email && x.clave===btoa(unescape(encodeURIComponent(clave))));
+  if(!x) return aviso('Correo o contraseña incorrectos.',true);
+  guardar('sv_sesion',email); location.href='index.html';
+});
+</script>
+</body>
+</html>
