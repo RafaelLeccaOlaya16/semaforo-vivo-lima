@@ -65,11 +65,33 @@ function alertas(){
   return a.sort((x,y)=>orden[x.grado]-orden[y.grado]);
 }
 
+// ---- Sesión (demo en el navegador; en producción esto debe validarse en un servidor) ----
+const ROLES={inspector:'Inspector',admin:'Administrador'};
+const usuarios=()=>leer('sv_usuarios',[]);
+const usuarioActual=()=>usuarios().find(u=>u.email===leer('sv_sesion',null))||null;
+function cerrarSesion(){ localStorage.removeItem('sv_sesion'); location.href='login.html?salio=1'; }
+
+// ---- Datos derivados para mostrar más información ----
+const CLAVES_FLUJO_A=['aa','am','ac'], CLAVES_FLUJO_B=['ba','bm','bc'];
+const suma=(o,ks)=>ks.reduce((s,k)=>s+o[k],0);
+// Nombre corto: «Av. Abancay con Av. Nicolás de Piérola» → «Abancay / Piérola»
+const corto=i=>{const [a,b]=i.nombre.split(' con ');return a.replace(/^Av\. /,'')+' / '+b.split(' ').pop();};
+const flujoA=i=>suma(i.flujo,CLAVES_FLUJO_A);
+const flujoB=i=>suma(i.flujo,CLAVES_FLUJO_B);
+const flujoTotal=i=>flujoA(i)+flujoB(i);
+const peatonesMin=i=>i.flujo.pn+i.flujo.ps;
+
 function menu(aqui){
+  const u=usuarioActual();
+  if(!u){ location.replace('login.html'); return; }   // páginas protegidas: sin sesión → login
   const paginas=[['index.html','Dashboard'],['mapa.html','Mapa'],['simulador.html','Simulador'],['incidencias.html','Incidencias'],['reportes.html','Reportes']];
   const h=document.createElement('header');
   h.className='barra';
-  h.innerHTML=`<a class="marca" href="index.html">SemáforoVivo Lima<small>Plataforma municipal de movilidad · Smart Mobility</small></a>
-    <nav>${paginas.map(([u,t])=>`<a href="${u}" class="${u===aqui?'aqui':''}">${t}</a>`).join('')}</nav>`;
+  h.innerHTML=`<a class="marca" href="index.html"><span class="semaforito"><i class="r"></i><i class="y"></i><i class="g"></i></span><span>SemáforoVivo Lima<small>Plataforma municipal de movilidad</small></span></a>
+    <nav>${paginas.map(([u,t])=>`<a href="${u}" class="${u===aqui?'aqui':''}">${t}</a>`).join('')}</nav>
+    <div class="usuario"><span class="avatar">${esc(u.nombre[0].toUpperCase())}</span>
+      <span class="quien"><b>${esc(u.nombre.split(' ')[0])}</b><small>${ROLES[u.rol]||u.rol}</small></span>
+      <button class="salir" id="btnSalir">Salir</button></div>`;
   document.body.prepend(h);
+  document.getElementById('btnSalir').onclick=cerrarSesion;
 }

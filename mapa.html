@@ -10,6 +10,18 @@
 #mapa{height:520px;border-radius:6px}
 .lista button{display:block;width:100%;text-align:left;margin:0 0 6px;background:#eef1f4;color:#1d2733}
 .lista button.aqui{background:#0f3d5e;color:#fff}
+.leaflet-tooltip.tt{padding:0;border:0;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.tt-in{width:270px;padding:12px 14px;font:13px/1.35 system-ui,Arial,sans-serif;color:#1d2733}
+.tt-in h4{margin:0 0 2px;font-size:14px}
+.tt-in .sub{color:#5b6773;font-size:12px;margin-bottom:8px}
+.tt-in table{font-size:12px}.tt-in td{padding:3px 0;border:0}.tt-in td:last-child{text-align:right;font-weight:600}
+.tt-in .pie{margin-top:8px;padding-top:6px;border-top:1px solid #e1e5ea;font-size:11px;color:#5b6773}
+.tt-in .barra-mini{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 2px;background:#eef1f4}
+.tt-in .barra-mini span{display:block;height:100%}
+.leyenda-mapa{background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:12px;line-height:1.7}
+.leyenda-mapa i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.mini-barras{margin-top:10px}.mini-barras .apil{display:flex;height:12px;border-radius:4px;overflow:hidden;background:#eef1f4}
+.mini-barras .apil span{display:block;height:100%}
 </style>
 </head>
 <body>
@@ -17,7 +29,7 @@
 <script>menu('mapa.html');</script>
 <div class="contenido">
   <h2>Mapa de intersecciones</h2>
-  <p class="nota">Toca un punto del mapa o un nombre de la lista para ver sus indicadores. El color indica el nivel de congestión.</p>
+  <p class="nota">Pasa el puntero por un punto para ver más datos, o toca un punto o un nombre de la lista para ver todos sus indicadores. El color indica el nivel de congestión.</p>
   <div class="rejilla" style="grid-template-columns:minmax(0,2fr) minmax(280px,1fr)">
     <div class="caja"><div id="mapa"></div></div>
     <div>
@@ -30,6 +42,25 @@
 <script>
 const colores={'n-alto':'#c0392b','n-medio':'#d68910','n-bajo':'#16804a'};
 let mapa=null, marcas={};
+// Tarjeta que aparece al pasar el puntero por un punto (y en el globo al hacer clic).
+function infoHtml(i,conBotones){
+  const k=indicadores(i), n=nivel(k.espera), inc=incidencias().filter(x=>x.inter===i.id && x.estado!=='resuelta');
+  const t=[i.flujo.aa+i.flujo.ba,i.flujo.am+i.flujo.bm,i.flujo.ac+i.flujo.bc], tot=flujoTotal(i);
+  return `<div class="tt-in"><h4>${esc(i.nombre)}</h4>
+    <div class="sub">${esc(i.distrito)} · <span class="etq ${n.clase}">${n.texto}</span></div>
+    <table>
+      <tr><td>Espera de vehículos</td><td>${k.espera.toFixed(1)} s</td></tr>
+      <tr><td>Vehículos en espera</td><td>${Math.round(k.cola)}</td></tr>
+      <tr><td>Espera de peatones</td><td>${k.peatones.toFixed(1)} s</td></tr>
+      <tr><td>Flujo total</td><td>${tot} veh/min</td></tr>
+      <tr><td>Peatones</td><td>${peatonesMin(i)} /min</td></tr>
+      <tr><td>Incidencias abiertas</td><td>${inc.length}</td></tr>
+      <tr><td>Mejora vs. tiempo fijo</td><td>${k.sim?k.sim.mejora.toFixed(0)+'%':'—'}</td></tr>
+    </table>
+    <div class="barra-mini" title="Autos · Motos · Combis">${t.map((v,x)=>`<span style="width:${v/tot*100}%;background:${['#2f7bf6','#e5a00d','#16804a'][x]}"></span>`).join('')}</div>
+    <div class="pie">Autos ${t[0]} · Motos ${t[1]} · Combis ${t[2]}<br>Fuente: ${esc(k.fuente)}</div>
+    ${conBotones?`<a class="boton verde" href="simulador.html?i=${i.id}">Simular</a><a class="boton" href="incidencias.html?i=${i.id}">Incidencia</a>`:''}</div>`;
+}
 function mostrar(id){
   const i=porId(id), k=indicadores(i), n=nivel(k.espera);
   const inc=incidencias().filter(x=>x.inter===id && x.estado!=='resuelta');
@@ -43,9 +74,18 @@ function mostrar(id){
       <tr><td>Espera promedio de peatones</td><td>${k.peatones.toFixed(1)} s</td></tr>
       <tr><td>Flujo calle A (autos/motos/combis por min)</td><td>${i.flujo.aa} / ${i.flujo.am} / ${i.flujo.ac}</td></tr>
       <tr><td>Flujo calle B (autos/motos/combis por min)</td><td>${i.flujo.ba} / ${i.flujo.bm} / ${i.flujo.bc}</td></tr>
-      ${k.sim?`<tr><td>Mejora vs. tiempo fijo</td><td><b>${k.sim.mejora.toFixed(0)}%</b> menos espera</td></tr>`:''}
-      <tr><td>Incidencias abiertas</td><td>${inc.length?inc.map(x=>esc(x.tipo)).join(', '):'Ninguna'}</td></tr>
+      <tr><td>Flujo vehicular total</td><td>${flujoTotal(i)} veh/min</td></tr>
+      <tr><td>Calle con más carga</td><td>${flujoA(i)>=flujoB(i)?'A':'B'} (${Math.max(flujoA(i),flujoB(i))} vs ${Math.min(flujoA(i),flujoB(i))} veh/min)</td></tr>
+      <tr><td>Peatones (norte / sur por min)</td><td>${i.flujo.pn} / ${i.flujo.ps}</td></tr>
+      <tr><td>Espera por vehículo en cola</td><td>${(k.espera/Math.max(1,k.cola)).toFixed(2)} s</td></tr>
+      ${k.sim?`<tr><td>Mejora vs. tiempo fijo</td><td><b>${k.sim.mejora.toFixed(0)}%</b> menos espera</td></tr>
+      <tr><td>Última simulación</td><td>${fecha(k.sim.fecha)}</td></tr>`:'<tr><td>Simulación</td><td>Sin comparación guardada</td></tr>'}
+      <tr><td>Incidencias abiertas</td><td>${inc.length?inc.map(x=>esc(x.tipo)+' ('+esc(x.prio)+')').join(', '):'Ninguna'}</td></tr>
+      <tr><td>Coordenadas</td><td>${i.lat.toFixed(4)}, ${i.lng.toFixed(4)}</td></tr>
     </table>
+    <div class="mini-barras"><div class="nota" style="margin:0 0 4px">Composición del flujo (autos · motos · combis)</div>
+      <div class="apil" title="Autos ${i.flujo.aa+i.flujo.ba} · Motos ${i.flujo.am+i.flujo.bm} · Combis ${i.flujo.ac+i.flujo.bc}">
+      ${[[i.flujo.aa+i.flujo.ba,'#2f7bf6'],[i.flujo.am+i.flujo.bm,'#e5a00d'],[i.flujo.ac+i.flujo.bc,'#16804a']].map(([v,c])=>`<span style="width:${v/flujoTotal(i)*100}%;background:${c}"></span>`).join('')}</div></div>
     <a class="boton verde" href="simulador.html?i=${i.id}">Simular esta intersección</a>
     <a class="boton" href="incidencias.html?i=${i.id}">Registrar incidencia</a>`;
   if(mapa){ mapa.setView([i.lat,i.lng],15); marcas[id].openPopup(); }
@@ -55,17 +95,30 @@ document.getElementById('lista').innerHTML='<h3>Intersecciones</h3>'+INTERSECCIO
   const n=nivel(indicadores(i).espera);
   return `<button data-id="${i.id}"><span class="etq ${n.clase}">${n.texto}</span> ${esc(i.nombre)}</button>`;
 }).join('');
-document.querySelectorAll('#lista button').forEach(b=>b.onclick=()=>mostrar(b.dataset.id));
+document.querySelectorAll('#lista button').forEach(b=>{
+  b.onclick=()=>mostrar(b.dataset.id);
+  b.onmouseenter=()=>{ if(marcas[b.dataset.id]){ marcas[b.dataset.id].setRadius(16); marcas[b.dataset.id].openTooltip(); } };
+  b.onmouseleave=()=>{ if(marcas[b.dataset.id]){ marcas[b.dataset.id].setRadius(12); marcas[b.dataset.id].closeTooltip(); } };
+});
 
 if(window.L){
   mapa=L.map('mapa').setView([-12.07,-77.05],13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(mapa);
   INTERSECCIONES.forEach(i=>{
-    const k=indicadores(i), n=nivel(k.espera);
-    marcas[i.id]=L.circleMarker([i.lat,i.lng],{radius:12,color:'#fff',weight:2,fillColor:colores[n.clase],fillOpacity:.9})
-      .addTo(mapa).bindPopup(`<b>${esc(i.nombre)}</b><br>Espera: ${k.espera.toFixed(1)} s`)
+    const k=indicadores(i), n=nivel(k.espera), col=colores[n.clase];
+    L.circleMarker([i.lat,i.lng],{radius:24,stroke:false,fillColor:col,fillOpacity:.18,interactive:false}).addTo(mapa); // halo
+    marcas[i.id]=L.circleMarker([i.lat,i.lng],{radius:12,color:'#fff',weight:2,fillColor:col,fillOpacity:.9})
+      .addTo(mapa)
+      .bindTooltip(()=>infoHtml(i),{className:'tt',direction:'top',offset:[0,-12],opacity:1,sticky:false})
+      .bindPopup(()=>infoHtml(i,true),{minWidth:270})
+      .on('mouseover',function(){this.setRadius(16);})
+      .on('mouseout',function(){this.setRadius(12);})
       .on('click',()=>mostrar(i.id));
   });
+  const ley=L.control({position:'bottomleft'});
+  ley.onAdd=()=>{const d=L.DomUtil.create('div','leyenda-mapa');
+    d.innerHTML='<b>Congestión</b><br><i style="background:#c0392b"></i>Alta (≥ 50 s)<br><i style="background:#d68910"></i>Media (30–50 s)<br><i style="background:#16804a"></i>Baja (&lt; 30 s)'; return d;};
+  ley.addTo(mapa);
   mapa.fitBounds(INTERSECCIONES.map(i=>[i.lat,i.lng]),{padding:[40,40]});
 } else {
   document.getElementById('mapa').innerHTML='<p class="vacio">No se pudo cargar el mapa (sin internet). Usa la lista de la derecha.</p>';

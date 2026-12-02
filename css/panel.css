@@ -1,0 +1,48 @@
+/* Dashboard (index.html): encabezado oscuro + paneles. Usa las clases base de estilos.css */
+.hero{background:radial-gradient(1100px 380px at 90% 0,#1e3a5f66,transparent),#0e1620;color:#fff;padding:40px 16px 52px}
+.hero-in{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}
+.hero h1{font-size:clamp(2rem,4vw,3rem);line-height:1.05;margin:0 0 14px;letter-spacing:-.02em}
+.hero p{color:#c6d3df;font-size:1.05rem;line-height:1.5;margin:0 0 10px}
+.hero .vivo{display:flex;align-items:center;gap:8px;font-size:.85rem;color:#8aa0b5}
+.hero .vivo i{width:8px;height:8px;border-radius:50%;background:#22c55e;animation:pulso 1.8s infinite}
+@keyframes pulso{0%{box-shadow:0 0 0 0 #22c55e88}70%{box-shadow:0 0 0 9px #22c55e00}100%{box-shadow:0 0 0 0 #22c55e00}}
+.hero .acciones{margin-top:14px}
+.hero .boton{margin:0 8px 0 0;padding:10px 16px;font-weight:700;border-radius:8px}
+.hero .boton.sec{background:#ffffff14;border:1px solid #3a4c60}
+.tarjetas{display:grid;gap:12px}
+.tarjeta{display:flex;align-items:center;gap:16px;background:#ffffff0d;border:1px solid #243446;border-radius:14px;padding:14px 18px;color:#fff;text-decoration:none;transition:.2s}
+.tarjeta:hover{background:#ffffff18;transform:translateX(-4px)}
+.lampara{display:flex;gap:6px;background:#06090d;padding:7px 9px;border-radius:99px}
+.lampara i{width:15px;height:15px;border-radius:50%;background:#1c2631}
+.lampara i.on.r{background:#ef4444;box-shadow:0 0 10px #ef4444}
+.lampara i.on.y{background:#f5b50b;box-shadow:0 0 10px #f5b50b}
+.lampara i.on.g{background:#22c55e;box-shadow:0 0 10px #22c55e}
+.tarjeta .tx{flex:1}.tarjeta b{display:block}.tarjeta small{color:#8aa0b5}
+.tarjeta .num{font-size:1.7rem;font-weight:800;font-variant-numeric:tabular-nums}.tarjeta .num small{font-size:.7rem}
+.franja{height:14px;background:#0b121a repeating-linear-gradient(90deg,transparent 0 22px,#e5a00d 22px 54px,transparent 54px 72px) center/100% 3px no-repeat}
+
+.kpi{border-top:4px solid #2f7bf6;transition:.2s}
+.kpi:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.15)}
+.kpi.amb{border-color:#e5a00d}.kpi.rojo{border-color:#c0392b}.kpi.ver{border-color:#16804a}
+
+.caja{border-radius:12px}
+.caja h3 small{font-weight:normal;color:#5b6773}
+#grafico{width:100%;height:230px;display:block}
+
+.inc{display:flex;gap:10px;align-items:center;border-left:5px solid #c0392b;background:#fdf2f1;border-radius:6px;padding:9px 11px;margin-bottom:8px;font-size:13px}
+.inc.proceso{border-color:#d68910;background:#fef8ec}
+.inc.resuelta{border-color:#16804a;background:#eef8f2;opacity:.75}
+.inc .tx{flex:1}.inc small{display:block;color:#5b6773}
+.inc button{margin:0;padding:6px 11px;border-radius:6px}
+
+.flujo-fila{margin:10px 0}
+.flujo-fila .cab{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
+.apilada{display:flex;height:16px;border-radius:5px;overflow:hidden;background:#eef1f4}
+.apilada span{display:block;height:100%}
+.leyenda{display:flex;gap:14px;font-size:12px;color:#5b6773;margin-top:10px;flex-wrap:wrap}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.mini{background:#f7f9fb;border-radius:8px;padding:10px;font-size:12px;color:#5b6773}
+.mini b{display:block;font-size:17px;color:#1d2733;margin-top:2px}
+
+@media(max-width:860px){.hero-in{grid-template-columns:1fr}.minis{grid-template-columns:1fr}}

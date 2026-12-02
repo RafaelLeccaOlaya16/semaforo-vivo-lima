@@ -5,32 +5,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard municipal · SemáforoVivo Lima</title>
 <link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/panel.css">
 </head>
 <body>
 <script src="js/comun.js"></script>
 <script>menu('index.html');</script>
+
+<section class="hero">
+  <div class="hero-in">
+    <div>
+      <h1>Estado de la movilidad en Lima</h1>
+      <p id="saludo"></p>
+      <p class="vivo"><i></i><span id="reloj"></span></p>
+      <div class="acciones">
+        <a class="boton verde" href="simulador.html">Abrir simulador</a>
+        <a class="boton sec" href="mapa.html">Ver el mapa</a>
+      </div>
+    </div>
+    <div class="tarjetas" id="tarjetas"></div>
+  </div>
+</section>
+<div class="franja"></div>
+
 <div class="contenido">
-  <h2>Estado de la movilidad</h2>
-  <p class="nota">Resumen de las intersecciones monitoreadas. Las cifras vienen del simulador o son datos de demostración, no mediciones reales.</p>
+  <p class="nota">Las cifras vienen del simulador o son datos de demostración, no mediciones reales.</p>
 
   <div class="rejilla kpis">
     <div class="caja kpi"><div class="etiqueta">Intersecciones monitoreadas</div><div class="valor" id="kInter">-</div></div>
-    <div class="caja kpi"><div class="etiqueta">Espera promedio de vehículos</div><div class="valor" id="kEspera">-</div><div class="sub" id="kMejora"></div></div>
-    <div class="caja kpi"><div class="etiqueta">Espera promedio de peatones</div><div class="valor" id="kPeat">-</div></div>
-    <div class="caja kpi"><div class="etiqueta">Incidencias abiertas</div><div class="valor" id="kInc">-</div><div class="sub" id="kIncAlta"></div></div>
-    <div class="caja kpi"><div class="etiqueta">Simulaciones guardadas</div><div class="valor" id="kSim">-</div></div>
+    <div class="caja kpi amb"><div class="etiqueta">Espera promedio de vehículos</div><div class="valor" id="kEspera">-</div><div class="sub" id="kMejora"></div></div>
+    <div class="caja kpi amb"><div class="etiqueta">Espera promedio de peatones</div><div class="valor" id="kPeat">-</div></div>
+    <div class="caja kpi rojo"><div class="etiqueta">Incidencias abiertas</div><div class="valor" id="kInc">-</div><div class="sub" id="kIncAlta"></div></div>
+    <div class="caja kpi ver"><div class="etiqueta">Simulaciones guardadas</div><div class="valor" id="kSim">-</div></div>
   </div>
 
   <div class="rejilla dos">
     <div class="caja">
-      <h3>Alertas</h3>
+      <h3>Espera promedio en vivo <small>(variación de los últimos 60 s, segundos)</small></h3>
+      <canvas id="grafico"></canvas>
+    </div>
+    <div class="caja" id="panelRol"></div>
+  </div>
+
+  <div class="rejilla dos" style="margin-top:14px">
+    <div class="caja">
+      <h3>Alertas operativas</h3>
       <div id="alertas"></div>
     </div>
     <div class="caja">
-      <h3>Espera promedio por intersección (segundos)</h3>
-      <div class="barras" id="barras"></div>
-      <a class="boton" href="mapa.html">Ver en el mapa</a>
-      <a class="boton verde" href="simulador.html">Abrir simulador</a>
+      <h3>Composición del flujo <small>(vehículos por minuto)</small></h3>
+      <div id="flujo"></div>
+      <div class="leyenda"><span><i style="background:#2f7bf6"></i>Autos</span><span><i style="background:#e5a00d"></i>Motos</span><span><i style="background:#16804a"></i>Combis</span></div>
+      <div class="minis" id="minis"></div>
     </div>
   </div>
 
@@ -38,45 +63,158 @@
     <h3>Intersecciones</h3>
     <div style="overflow-x:auto">
     <table>
-      <thead><tr><th>Intersección</th><th>Distrito</th><th>Congestión</th><th>Espera vehículos</th><th>Vehículos en espera</th><th>Espera peatones</th><th>Fuente</th><th></th></tr></thead>
+      <thead><tr><th>Intersección</th><th>Distrito</th><th>Congestión</th><th>Espera vehículos</th><th>Vehículos en espera</th><th>Espera peatones</th><th>Flujo (veh/min)</th><th>Fuente</th><th></th></tr></thead>
       <tbody id="tabla"></tbody>
     </table>
     </div>
   </div>
 </div>
+
 <script>
+const u=usuarioActual();
+if(u){
+const $=id=>document.getElementById(id);
 const datos=INTERSECCIONES.map(i=>({i,k:indicadores(i)}));
 const prom=f=>datos.reduce((s,d)=>s+d.k[f],0)/datos.length;
-document.getElementById('kInter').textContent=INTERSECCIONES.length;
-document.getElementById('kEspera').textContent=prom('espera').toFixed(1)+' s';
-document.getElementById('kPeat').textContent=prom('peatones').toFixed(1)+' s';
+const colorNivel={'n-alto':'#c0392b','n-medio':'#d68910','n-bajo':'#16804a'};
+const lampara=e=>e>=50?'r':e>=30?'y':'g';
+
+/* ---------- encabezado ---------- */
+const nombre=u.nombre.split(' ')[0];
+const hora=new Date().getHours();
+const saludo=hora<12?'Buen día':hora<19?'Buenas tardes':'Buenas noches';
+const orden=[...datos].sort((a,b)=>b.k.espera-a.k.espera);
+const altas=datos.filter(d=>nivel(d.k.espera).clase==='n-alto').length;
+$('saludo').textContent=`${saludo}, ${nombre}. ${altas} de ${datos.length} cruces tienen espera alta. El más lento es ${corto(orden[0].i)}, con ${orden[0].k.espera.toFixed(1)} s por vehículo.`;
+const pintaReloj=()=>$('reloj').textContent=new Date().toLocaleString('es-PE',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit',second:'2-digit'});
+pintaReloj(); setInterval(pintaReloj,1000);
+$('tarjetas').innerHTML=orden.map(({i,k})=>`<a class="tarjeta" href="mapa.html?i=${i.id}">
+  <span class="lampara">${['r','y','g'].map(c=>`<i class="${c} ${lampara(k.espera)===c?'on':''}"></i>`).join('')}</span>
+  <span class="tx"><b>${esc(corto(i))}</b><small>${esc(i.distrito)} · congestión ${nivel(k.espera).texto.toLowerCase()}</small></span>
+  <span class="num">${k.espera.toFixed(1)}<small> s</small></span></a>`).join('');
+
+/* ---------- indicadores ---------- */
+$('kInter').textContent=INTERSECCIONES.length;
+$('kEspera').textContent=prom('espera').toFixed(1)+' s';
+$('kPeat').textContent=prom('peatones').toFixed(1)+' s';
 const conSim=datos.filter(d=>d.k.sim);
 if(conSim.length){
   const m=conSim.reduce((s,d)=>s+d.k.sim.mejora,0)/conSim.length;
-  document.getElementById('kMejora').textContent=`${m.toFixed(0)}% menos espera que el semáforo de tiempo fijo`;
+  $('kMejora').textContent=`${m.toFixed(0)}% menos espera que el semáforo de tiempo fijo`;
 }
-const inc=incidencias(), abiertas=inc.filter(x=>x.estado!=='resuelta');
-document.getElementById('kInc').textContent=abiertas.length;
-document.getElementById('kIncAlta').textContent=abiertas.filter(x=>x.prio==='alta').length+' de prioridad alta';
-document.getElementById('kSim').textContent=simulaciones().length;
+const abiertas=()=>incidencias().filter(x=>x.estado!=='resuelta');
+function pintaKpiInc(){
+  const a=abiertas(); $('kInc').textContent=a.length;
+  $('kIncAlta').textContent=a.filter(x=>x.prio==='alta').length+' de prioridad alta';
+}
+pintaKpiInc();
+$('kSim').textContent=simulaciones().length;
 
-const al=alertas();
-document.getElementById('alertas').innerHTML=al.length
-  ? al.map(a=>`<div class="alerta ${a.grado==='alta'?'':a.grado}">${esc(a.texto)} <a href="${a.ir}">Ver</a></div>`).join('')
-  : '<p class="vacio">Sin alertas.</p>';
+/* ---------- gráfico en vivo (demostración) ---------- */
+const N=60, cols=['#c0392b','#d68910','#2f7bf6'];
+const serie=datos.map(d=>{let v=d.k.espera;return Array.from({length:N},()=>(v=Math.max(10,v+(Math.random()-.5)*2),v));});
+const cv=$('grafico'), cx=cv.getContext('2d');
+function grafico(){
+  const d=devicePixelRatio||1, w=cv.clientWidth, h=cv.clientHeight;
+  cv.width=w*d; cv.height=h*d; cx.setTransform(d,0,0,d,0,0); cx.clearRect(0,0,w,h);
+  const max=Math.ceil(Math.max(75,...serie.flat())/25)*25, L=34, B=34, T=8, R=44;
+  cx.font='11px system-ui'; cx.lineWidth=1;
+  for(let v=0;v<=max;v+=25){ const y=h-B-v/max*(h-B-T);
+    cx.strokeStyle='#e6ebf0'; cx.beginPath(); cx.moveTo(L,y); cx.lineTo(w-R+10,y); cx.stroke();
+    cx.fillStyle='#8aa0b5'; cx.fillText(v,4,y+4); }
+  serie.forEach((s,n)=>{
+    cx.strokeStyle=cols[n]; cx.lineWidth=2; cx.beginPath();
+    s.forEach((v,j)=>{const x=L+j/(N-1)*(w-L-R), y=h-B-v/max*(h-B-T); j?cx.lineTo(x,y):cx.moveTo(x,y);}); cx.stroke();
+    const y=h-B-s[N-1]/max*(h-B-T);
+    cx.fillStyle=cols[n]; cx.beginPath(); cx.arc(w-R,y,3.5,0,7); cx.fill();
+    cx.font='bold 11px system-ui'; cx.fillText(s[N-1].toFixed(1),w-R+7,y+4); cx.font='11px system-ui';
+  });
+  datos.forEach(({i},n)=>{ const x=L+n*(Math.max(150,(w-L)/3)); cx.fillStyle=cols[n]; cx.fillRect(x,h-14,9,9);
+    cx.fillStyle='#5b6773'; cx.fillText(corto(i),x+14,h-6); });
+}
+setInterval(()=>{ serie.forEach(s=>{const v=s[N-1]; s.push(Math.max(10,Math.min(80,v+(Math.random()-.5)*2.4))); s.shift();}); grafico(); },1000);
+addEventListener('resize',grafico); grafico();
 
-const max=Math.max(...datos.map(d=>d.k.espera),1);
-const color={'n-alto':'#c0392b','n-medio':'#d68910','n-bajo':'#16804a'};
-document.getElementById('barras').innerHTML=datos.map(({i,k})=>`<div class="fila">
-  <span class="nombre" title="${esc(i.nombre)}">${esc(i.nombre.split(' con ')[0])}</span>
-  <span class="pista"><span class="relleno" style="display:block;width:${k.espera/max*100}%;background:${color[nivel(k.espera).clase]}"></span></span>
-  <span class="num">${k.espera.toFixed(1)} s</span></div>`).join('');
+/* ---------- panel según rol ---------- */
+function panelRol(){
+  const box=$('panelRol');
+  const lista=incidencias();
+  if(u.rol==='inspector'){
+    const pend=lista.filter(x=>x.estado!=='resuelta').sort((a,b)=>(a.resp===u.nombre?-1:0)-(b.resp===u.nombre?-1:0)||b.creada-a.creada);
+    box.innerHTML=`<h3>Incidencias por atender</h3>`+(pend.map(x=>`<div class="inc ${x.estado}">
+      <div class="tx"><b>${ESTADOS[x.estado]}</b> · ${esc(x.tipo)} en ${esc((porId(x.inter)||{nombre:x.inter}).nombre)}
+      <small>${esc(x.resp||'sin responsable')} · prioridad ${esc(x.prio)} · ${fecha(x.creada)}</small></div>
+      ${x.estado==='abierta'?`<button data-a="tomar" data-id="${x.id}">Tomar</button>`:''}
+      ${x.estado==='proceso'?`<button class="verde" data-a="resolver" data-id="${x.id}">Resolver</button>`:''}
+    </div>`).join('')||'<p class="vacio">No hay incidencias pendientes.</p>')+
+    `<a class="boton" href="incidencias.html">+ Reportar incidencia</a><a class="boton gris" href="incidencias.html">Ver todas</a>
+    <div class="minis">
+      <div class="mini">Asignadas a ti<b>${lista.filter(x=>x.resp===u.nombre&&x.estado!=='resuelta').length}</b></div>
+      <div class="mini">Prioridad alta<b>${pend.filter(x=>x.prio==='alta').length}</b></div>
+      <div class="mini">Resueltas<b>${lista.filter(x=>x.estado==='resuelta').length}</b></div>
+    </div>`;
+  }else{
+    const us=usuarios();
+    const cuenta=e=>lista.filter(x=>x.estado===e).length;
+    box.innerHTML=`<h3>Gestión de usuarios</h3>
+      <table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody>`+
+      us.map(x=>`<tr><td>${esc(x.nombre)}</td><td>${esc(x.email)}</td>
+        <td><select data-rol="${esc(x.email)}">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===x.rol?'selected':''}>${t}</option>`).join('')}</select></td>
+        <td>${x.email===u.email?'<span class="etq n-bajo">Tú</span>':`<button class="rojo" data-del="${esc(x.email)}">Quitar</button>`}</td></tr>`).join('')+
+      `</tbody></table>
+      <p class="nota" style="margin-top:12px">Incidencias: <span class="etq e-abierta">${cuenta('abierta')} abiertas</span> <span class="etq e-proceso">${cuenta('proceso')} en proceso</span> <span class="etq e-resuelta">${cuenta('resuelta')} resueltas</span></p>
+      <a class="boton" href="incidencias.html">Gestionar incidencias</a>`;
+  }
+}
+$('panelRol').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.del){
+    if(!confirm('¿Quitar a este usuario?')) return;
+    guardar('sv_usuarios',usuarios().filter(x=>x.email!==b.dataset.del));
+  }else{
+    const l=incidencias(), x=l.find(y=>y.id===+b.dataset.id); if(!x) return;
+    if(b.dataset.a==='tomar'){ x.estado='proceso'; x.resp=u.nombre; } else x.estado='resuelta';
+    x.actualizada=Date.now(); guardar('sv_incidencias',l); pintaKpiInc(); pintaAlertas();
+  }
+  panelRol();
+});
+$('panelRol').addEventListener('change',e=>{
+  const em=e.target.dataset.rol; if(!em) return;
+  const us=usuarios();
+  if(e.target.value!=='admin' && us.filter(x=>x.rol==='admin').length===1 && us.find(x=>x.email===em).rol==='admin'){
+    alert('Debe quedar al menos un administrador.'); panelRol(); return;
+  }
+  us.find(x=>x.email===em).rol=e.target.value; guardar('sv_usuarios',us);
+});
+panelRol();
 
-document.getElementById('tabla').innerHTML=datos.map(({i,k})=>{const n=nivel(k.espera);return `<tr>
+/* ---------- alertas (sin repetir la congestión que ya está arriba) ---------- */
+function pintaAlertas(){
+  const al=alertas().filter(a=>!/^Congestión/.test(a.texto));
+  $('alertas').innerHTML=al.length
+    ? al.map(a=>`<div class="alerta ${a.grado==='alta'?'':a.grado}">${esc(a.texto)} <a href="${a.ir}">Ver</a></div>`).join('')
+    : '<p class="vacio">Sin alertas operativas.</p>';
+}
+pintaAlertas();
+
+/* ---------- composición del flujo ---------- */
+const tipos=i=>[i.flujo.aa+i.flujo.ba, i.flujo.am+i.flujo.bm, i.flujo.ac+i.flujo.bc];
+const cTipo=['#2f7bf6','#e5a00d','#16804a'];
+$('flujo').innerHTML=INTERSECCIONES.map(i=>{const t=tipos(i), tot=flujoTotal(i);
+  return `<div class="flujo-fila"><div class="cab"><span>${esc(corto(i))} <small style="color:#5b6773">· ${esc(i.distrito)}</small></span><b>${tot} veh/min</b></div>
+  <div class="apilada" title="Autos ${t[0]} · Motos ${t[1]} · Combis ${t[2]}">${t.map((v,n)=>`<span style="width:${v/tot*100}%;background:${cTipo[n]}"></span>`).join('')}</div></div>`;}).join('');
+const masCargado=[...INTERSECCIONES].sort((a,b)=>flujoTotal(b)-flujoTotal(a))[0];
+$('minis').innerHTML=`<div class="mini">Flujo total<b>${INTERSECCIONES.reduce((s,i)=>s+flujoTotal(i),0)} veh/min</b></div>
+  <div class="mini">Peatones<b>${INTERSECCIONES.reduce((s,i)=>s+peatonesMin(i),0)} /min</b></div>
+  <div class="mini">Más cargado<b>${esc(corto(masCargado))}</b></div>`;
+
+/* ---------- tabla ---------- */
+$('tabla').innerHTML=datos.map(({i,k})=>{const n=nivel(k.espera);return `<tr>
   <td><a href="mapa.html?i=${i.id}">${esc(i.nombre)}</a></td><td>${esc(i.distrito)}</td>
   <td><span class="etq ${n.clase}">${n.texto}</span></td><td>${k.espera.toFixed(1)} s</td><td>${Math.round(k.cola)}</td>
-  <td>${k.peatones.toFixed(1)} s</td><td>${esc(k.fuente)}</td>
+  <td>${k.peatones.toFixed(1)} s</td><td>${flujoTotal(i)}</td><td>${esc(k.fuente)}</td>
   <td><a href="simulador.html?i=${i.id}">Simular</a></td></tr>`;}).join('');
+}
 </script>
 </body>
 </html>
